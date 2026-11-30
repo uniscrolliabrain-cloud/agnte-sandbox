@@ -28,7 +28,10 @@ export class DevelopmentCoordinator {
     this.sessions.set(session.id,entry);
     try {
       entry.providerId=await this.provider.prepare(structuredClone(session));
-      if (!entry.providerId) throw Error("INVALID_PROVIDER_ID");
+      if (typeof entry.providerId !== "string" || !entry.providerId.trim() || entry.providerId.length > 256) {
+        entry.providerId=undefined;
+        throw Error("INVALID_PROVIDER_ID");
+      }
       entry.state="ready";
     } catch { entry.state="unknown"; throw Error("PREPARE_OUTCOME_UNKNOWN"); }
     if (expired(session,this.now())) throw Error("EXPIRED");
@@ -51,9 +54,9 @@ export class DevelopmentCoordinator {
     entry.state="busy";
     try {
       const result=await this.provider.execute(entry.providerId,structuredClone(entry.session),structuredClone(operation));
-      if (!Number.isInteger(result.exitCode) || typeof result.output!=="string" || typeof result.truncated!=="boolean" ||
+      if (!result || typeof result !== "object" || !Number.isInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255 || typeof result.output!=="string" || typeof result.truncated!=="boolean" ||
         Buffer.byteLength(result.output)>131072) throw Error("INVALID_PROVIDER_RESULT");
-      const receipt:Receipt={state:"completed",result:structuredClone(result)};
+      const receipt:Receipt={state:"completed",result:{exitCode:result.exitCode,output:result.output,truncated:result.truncated}};
       this.receipts.set(key,{digest:binding,receipt});
       entry.state="ready";
       return structuredClone(receipt);
