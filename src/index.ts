@@ -12,3 +12,4 @@ export * from "./memory-workspace.js";
 export * from "./private-file-store.js";
 export * from "./local-checkout.js";
 export * from "./local-git.js";
+export * from "./local-edit.js";
