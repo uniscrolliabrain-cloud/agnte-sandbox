@@ -4,6 +4,7 @@ import { operationSchema, principalSchema, sessionSchema, type Principal, type S
 type Receipt = { state:"completed"; result:ProviderResult } | { state:"outcome_unknown" };
 type Entry = { session:Session; providerId?:string; state:"preparing"|"ready"|"busy"|"unknown"|"closed" };
 const same = (a:Principal,b:Principal) => a.tenantId===b.tenantId && a.ownerId===b.ownerId && a.actorId===b.actorId;
+const expired = (session:Session, now:number) => !Number.isFinite(now) || Date.parse(session.expiresAt)<=now;
 const hash = (value:unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // Development only: process-local exclusion and receipts, NOT durable recovery.
@@ -19,8 +20,9 @@ export class DevelopmentCoordinator {
   async open(raw:unknown, rawPrincipal:unknown):Promise<void> {
     const session=sessionSchema.parse(raw), principal=principalSchema.parse(rawPrincipal);
     if (!same(session.principal,principal)) throw Error("SCOPE_DENIED");
-    if (Date.parse(session.expiresAt)<=this.now()) throw Error("EXPIRED");
+    if (expired(session,this.now())) throw Error("EXPIRED");
     if (!await this.authorize(principal,structuredClone(session),"open")) throw Error("DENIED");
+    if (expired(session,this.now())) throw Error("EXPIRED");
     if (this.sessions.has(session.id)) throw Error("SESSION_EXISTS");
     const entry:Entry={session,state:"preparing"};
     this.sessions.set(session.id,entry);
@@ -29,14 +31,16 @@ export class DevelopmentCoordinator {
       if (!entry.providerId) throw Error("INVALID_PROVIDER_ID");
       entry.state="ready";
     } catch { entry.state="unknown"; throw Error("PREPARE_OUTCOME_UNKNOWN"); }
+    if (expired(session,this.now())) throw Error("EXPIRED");
   }
 
   async run(rawPrincipal:unknown,raw:unknown):Promise<Receipt> {
     const principal=principalSchema.parse(rawPrincipal), operation=operationSchema.parse(raw);
     const entry=this.sessions.get(operation.sessionId);
     if (!entry || !same(entry.session.principal,principal)) throw Error("SCOPE_DENIED");
-    if (Date.parse(entry.session.expiresAt)<=this.now()) throw Error("EXPIRED");
+    if (expired(entry.session,this.now())) throw Error("EXPIRED");
     if (!await this.authorize(principal,structuredClone(entry.session),operation.kind)) throw Error("DENIED");
+    if (expired(entry.session,this.now())) throw Error("EXPIRED");
     const key=entry.session.id+":"+operation.operationId, binding=hash(operation);
     const prior=this.receipts.get(key);
     if (prior) {
