@@ -5,3 +5,4 @@ export * from "./execution-budget.js";
 export * from "./process-boundary.js";
 export * from "./file-cas.js";
 export * from "./checkpoint.js";
+export * from "./test-execution.js";
