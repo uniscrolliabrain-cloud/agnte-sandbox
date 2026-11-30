@@ -7,3 +7,4 @@ export * from "./file-cas.js";
 export * from "./checkpoint.js";
 export * from "./test-execution.js";
 export * from "./git-boundary.js";
+export * from "./workspace-dispatch.js";
