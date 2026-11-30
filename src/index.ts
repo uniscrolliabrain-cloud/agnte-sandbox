@@ -13,3 +13,5 @@ export * from "./private-file-store.js";
 export * from "./local-checkout.js";
 export * from "./local-git.js";
 export * from "./local-edit.js";
+export * from "./docker-provision.js";
+export * from "./docker-test-launcher.js";
