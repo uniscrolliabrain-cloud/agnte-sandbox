@@ -10,3 +10,4 @@ export * from "./git-boundary.js";
 export * from "./workspace-dispatch.js";
 export * from "./memory-workspace.js";
 export * from "./private-file-store.js";
+export * from "./local-checkout.js";
