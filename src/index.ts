@@ -9,3 +9,4 @@ export * from "./test-execution.js";
 export * from "./git-boundary.js";
 export * from "./workspace-dispatch.js";
 export * from "./memory-workspace.js";
+export * from "./private-file-store.js";
