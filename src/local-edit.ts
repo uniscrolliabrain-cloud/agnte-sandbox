@@ -13,6 +13,32 @@ export class LocalEdit {
  constructor(private readonly work:string,private readonly home:string){
   if(!isAbsolute(work)||!isAbsolute(home))throw Error("INVALID_PATH");
  }
+ readRevision(rawSession:unknown,rawOperation:unknown){
+  const s=sessionSchema.parse(rawSession),op=operationSchema.parse(rawOperation);
+  if(op.kind!=="read"||op.sessionId!==s.id)throw Error("INVALID_READ");
+  const next=this.tail.then(async()=>{
+   if(Date.parse(s.expiresAt)<=Date.now())throw Error("EXPIRED");
+   const root=await realpath(this.work);
+   const git=async(args:string[])=>(await exec("/usr/bin/git",["--literal-pathspecs","-c","core.hooksPath=/dev/null",...args],{cwd:root,env:{PATH:"/usr/bin:/bin",HOME:this.home,GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",GIT_ALLOW_PROTOCOL:"",GIT_TERMINAL_PROMPT:"0"},timeout:60000,maxBuffer:131072})).stdout.trim();
+   if(await git(["symbolic-ref","--short","HEAD"])!==s.branch)throw Error("SCOPE_DENIED");
+   let target=root;
+   for(const part of op.path.split("/")){
+    target=join(target,part);
+    if((await lstat(target)).isSymbolicLink())throw Error("SYMLINK_DENIED");
+   }
+   const st=await lstat(target);
+   if(!st.isFile()||st.nlink!==1||st.size>65536)throw Error("INVALID_FILE");
+   await git(["ls-files","--error-unmatch","--",op.path]);
+   const bytes=await readFile(target);
+   if(bytes.length>65536)throw Error("FILE_LIMIT");
+   const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
+   const result={state:"read",text,sha256:fileDigest(bytes)};
+   if(Buffer.byteLength(JSON.stringify(result))>131072)throw Error("OUTPUT_LIMIT");
+   if(Date.parse(s.expiresAt)<=Date.now())throw Error("EXPIRED");
+   return result;
+  });
+  this.tail=next.catch(()=>{});return next;
+ }
  editAndStage(rawSession:unknown,rawOperation:unknown){
   const s=sessionSchema.parse(rawSession),op=operationSchema.parse(rawOperation);
   if(op.kind!=="replace"||op.sessionId!==s.id)throw Error("INVALID_EDIT");
