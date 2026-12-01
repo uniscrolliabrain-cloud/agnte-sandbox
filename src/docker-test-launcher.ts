@@ -1,11 +1,10 @@
-import { spawn,execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { dockerLaunchArgs } from "./docker-spec.js";
 import { OutputBudget } from "./execution-budget.js";
 import { sessionSchema,type Session } from "./contracts.js";
 import { testInvocation,type TestInvocation,type IsolatedTestLauncher } from "./test-execution.js";
 import type { IsolatedProcess,ProcessExit } from "./process-boundary.js";
-const exec=promisify(execFile);
+import {terminateDockerContainer} from "./docker-termination.js";
 // Dedicated Linux worker only. Container must be freshly provisioned and populated
 // by a trusted broker before start. Never mount the Docker socket inside it.
 export class DockerTestLauncher implements IsolatedTestLauncher {
@@ -30,12 +29,7 @@ export class DockerTestLauncher implements IsolatedTestLauncher {
   child.stdout.on("data",chunk=>budget.append(chunk));
   child.stderr.on("data",chunk=>budget.append(chunk));
   let cleanup:Promise<boolean>|undefined;
-  const terminate=()=>cleanup??=(async()=>{
-   try{
-    await exec("/usr/bin/docker",["rm","--force",this.containerId],{env,timeout:8000,maxBuffer:16384});
-    return true;
-   }catch{return false;}
-  })();
+  const terminate=()=>cleanup??=terminateDockerContainer(this.containerId);
   const completion=new Promise<ProcessExit>((resolve,reject)=>{
    child.once("error",reject);
    child.once("close",async(code)=>{
