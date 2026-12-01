@@ -24,3 +24,5 @@ export * from "./isolated-test-job.js";
 export * from "./workspace-snapshot.js";
 
 export * from "./snapshot-materialize.js";
+
+export * from "./docker-workspace-broker.js";
