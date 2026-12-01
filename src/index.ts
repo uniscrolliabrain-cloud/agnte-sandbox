@@ -22,3 +22,5 @@ export * from "./local-provider.js";
 export * from "./isolated-test-job.js";
 
 export * from "./workspace-snapshot.js";
+
+export * from "./snapshot-materialize.js";
