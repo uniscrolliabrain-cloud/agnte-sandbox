@@ -20,3 +20,5 @@ export * from "./checkpoint-store.js";
 export * from "./local-provider.js";
 
 export * from "./isolated-test-job.js";
+
+export * from "./workspace-snapshot.js";
