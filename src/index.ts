@@ -28,3 +28,5 @@ export * from "./snapshot-materialize.js";
 export * from "./docker-workspace-broker.js";
 
 export * from "./docker-workspace-transfer.js";
+
+export * from "./docker-test-broker.js";
