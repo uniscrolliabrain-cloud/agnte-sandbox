@@ -36,7 +36,8 @@ export class LocalProvider implements SandboxProvider{
    case "push":{if(!e.remote)return result({state:"unsupported"},1);const r=await publishLocal(s,op,{repository:s.repository,work:e.work,home:e.home,remote:e.remote});if(r.state==="outcome_unknown")throw Error("PUSH_UNKNOWN");return result(r,r.state==="conflict"?1:0);}
    case "diff":{const r=await e.git.inspect(s);return result({head:r.head,diffSha256:r.diffSha256,diff:r.diff.toString("utf8")});}
    case "status":{const r=await e.git.inspect(s);return result({head:r.head,stagedBytes:r.diff.length,diffSha256:r.diffSha256});}
-   case "read":case "test":return result({state:"unsupported"},1);
+   case "read":return result(await e.edit.readRevision(s,op));
+   case "test":return result({state:"unsupported"},1);
   }
  }
  async destroy(id:string){const e=this.entries.get(id);if(!e)throw Error("UNKNOWN_SESSION");await rm(e.root,{recursive:true,force:true});this.entries.delete(id);}
