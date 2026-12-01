@@ -18,3 +18,5 @@ export * from "./docker-test-launcher.js";
 export * from "./local-publish.js";
 export * from "./checkpoint-store.js";
 export * from "./local-provider.js";
+
+export * from "./isolated-test-job.js";
