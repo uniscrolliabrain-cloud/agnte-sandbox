@@ -28,7 +28,11 @@ export function dockerWorkspaceBroker(snapshot:Snapshot,stagingRoot:string,limit
    const digest=createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
    if(digest!==expected.workspaceDigest)throw Error("TRANSFER_DIGEST_MISMATCH");
    if(signal?.aborted||Date.parse(session.expiresAt)<=Date.now())throw Error("EXPIRED");
-   // Dependency installation is intentionally not enabled until offline store admission.
+   // Fixed offline installation, no lifecycle scripts or network. The pinned image
+   // must supply the admitted pnpm version and pre-populated read-only store.
+   await docker(["exec","--user","10001:10001","--workdir","/workspace",id,"pnpm","install","--offline","--frozen-lockfile","--ignore-scripts","--store-dir","/opt/pnpm-store"],120000);
+   const lock=await docker(["exec","--user","10001:10001",id,"node","-e","process.stdout.write(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync('/workspace/pnpm-lock.yaml')).digest('hex'))"]);
+   if(lock!==expected.lockDigest||signal?.aborted||Date.parse(session.expiresAt)<=Date.now())throw Error("DEPENDENCY_SETUP_INVALID");
    const container=id;
    return {observed:{...expected,workspaceDigest:digest},launcher:new DockerTestLauncher(session,container),dispose:async()=>{
     try{await docker(["rm","--force",container],8000);return true;}catch{
