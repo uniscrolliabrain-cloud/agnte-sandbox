@@ -8,15 +8,19 @@ import { LocalEdit } from "./local-edit.js";
 import { LocalGit } from "./local-git.js";
 import { publishLocal } from "./local-publish.js";
 import { OutputBudget } from "./execution-budget.js";
+import {captureWorkspace} from "./workspace-snapshot.js";
+import {dockerWorkspaceBroker} from "./docker-workspace-broker.js";
+import {runIsolatedTestJob} from "./isolated-test-job.js";
 const exec=promisify(execFile);
-type Binding={mirror:string;parent:string;remote?:string};
-type Entry={session:Session;root:string;work:string;home:string;edit:LocalEdit;git:LocalGit;remote?:string};
+type TestBinding={image:string;stagingRoot:string;limits:unknown};
+type Binding={mirror:string;parent:string;remote?:string;test?:TestBinding};
+type Entry={session:Session;root:string;work:string;home:string;edit:LocalEdit;git:LocalGit;remote?:string;test?:TestBinding};
 function result(value:unknown,exitCode=0):ProviderResult{
  const budget=new OutputBudget();budget.append(Buffer.from(JSON.stringify(value)));
  return {exitCode,...budget.snapshot()};
 }
 // Trusted local development only. Coordinator provides exclusive dispatch.
-// Test execution is deliberately disabled until isolated workspace transfer exists.
+// Testing requires an explicitly configured dedicated Docker worker binding.
 export class LocalProvider implements SandboxProvider{
  private entries=new Map<string,Entry>();
  constructor(private readonly resolveBinding:(repository:string)=>Binding|undefined){}
@@ -24,7 +28,7 @@ export class LocalProvider implements SandboxProvider{
   const s=sessionSchema.parse(raw),binding=this.resolveBinding(s.repository);
   if(!binding||this.entries.has(s.id))throw Error("BINDING_DENIED");
   const c=await prepareLocalCheckout(s,binding.mirror,binding.parent),home=join(c.root,"home");
-  this.entries.set(s.id,{session:s,root:c.root,work:c.work,home,edit:new LocalEdit(c.work,home),git:new LocalGit(c.work,home),remote:binding.remote});
+  this.entries.set(s.id,{session:s,root:c.root,work:c.work,home,edit:new LocalEdit(c.work,home),git:new LocalGit(c.work,home),remote:binding.remote,test:binding.test});
   return s.id;
  }
  async execute(id:string,raw:Readonly<Session>,input:Readonly<Operation>):Promise<ProviderResult>{
@@ -37,7 +41,15 @@ export class LocalProvider implements SandboxProvider{
    case "diff":{const r=await e.git.inspect(s);return result({head:r.head,diffSha256:r.diffSha256,diff:r.diff.toString("utf8")});}
    case "status":{const r=await e.git.inspect(s);return result({head:r.head,stagedBytes:r.diff.length,diffSha256:r.diffSha256});}
    case "read":return result(await e.edit.readRevision(s,op));
-   case "test":return result({state:"unsupported"},1);
+   case "test":{
+    if(!e.test)return result({state:"unsupported"},1);
+    const snapshot=await captureWorkspace(s,e.work,e.home);
+    const expected={sessionId:s.id,head:snapshot.head,workspaceDigest:snapshot.workspaceDigest,lockDigest:snapshot.lockDigest,image:e.test.image};
+    const job=await runIsolatedTestJob(dockerWorkspaceBroker(snapshot,e.test.stagingRoot,e.test.limits),s,op,expected);
+    if(job.outcome.state==="outcome_unknown")throw Error("TEST_UNKNOWN");
+    if(job.outcome.state==="terminated")return result(job,1);
+    return result(job,job.outcome.result.exitCode);
+   }
   }
  }
  async destroy(id:string){const e=this.entries.get(id);if(!e)throw Error("UNKNOWN_SESSION");await rm(e.root,{recursive:true,force:true});this.entries.delete(id);}
