@@ -19,11 +19,18 @@ test("coordinator dispatches authorized local edits and commits with replay rece
   const session={id,principal,repository:"example/repo",baseSha,branch:branchFor(id),expiresAt:"2099-01-01T00:00:00.000Z"};
   const coordinator=new DevelopmentCoordinator(new LocalProvider(repo=>repo===session.repository?{mirror,parent}:undefined),async(_p,_s,action)=>action!=="push");
   await coordinator.open(session,principal);
+  const read=async()=>{const r=await coordinator.run(principal,{kind:"read",sessionId:id,operationId:randomUUID(),path:"a.txt"});if(r.state!=="completed")throw Error("READ_FAILED");assert.equal(r.result.truncated,false);return JSON.parse(r.result.output);};
+  assert.deepEqual(await read(),{state:"read",text:"old",sha256:fileDigest(Buffer.from("old"))});
   const edit={kind:"replace",sessionId:id,operationId:randomUUID(),path:"a.txt",expectedSha256:fileDigest(Buffer.from("old")),text:"new"};
   const first=await coordinator.run(principal,edit);assert.equal(first.state,"completed");
   if(first.state!=="completed")throw Error("EDIT_FAILED");
   assert.equal(first.result.exitCode,0);assert.deepEqual(await coordinator.run(principal,edit),first);
   await assert.rejects(coordinator.run(principal,{...edit,text:"other"}),/OPERATION_CONFLICT/);
+  assert.deepEqual(await read(),{state:"read",text:"new",sha256:fileDigest(Buffer.from("new"))});
+  const stale=await coordinator.run(principal,{...edit,operationId:randomUUID(),text:"stale"});
+  if(stale.state!=="completed")throw Error("STALE_FAILED");
+  assert.equal(JSON.parse(stale.result.output).state,"conflict");
+  assert.equal((await read()).text,"new");
   const diff=await coordinator.run(principal,{kind:"diff",sessionId:id,operationId:randomUUID()});
   if(diff.state!=="completed")throw Error("DIFF_FAILED");
   const snapshot=JSON.parse(diff.result.output);
