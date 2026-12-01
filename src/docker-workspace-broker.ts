@@ -1,4 +1,4 @@
-import {execFile} from "node:child_process";
+import {execFile,spawn} from "node:child_process";
 import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {provisionDocker} from "./docker-provision.js";
@@ -20,9 +20,20 @@ export function dockerWorkspaceBroker(snapshot:Snapshot,stagingRoot:string,limit
   try{
    id=await provisionDocker(session,expected.image,limits);
    if(signal?.aborted)throw Error("CANCELLED");
-   await docker(["cp",staged.root+"/.",id+":/workspace"]);
-   // docker cp creates root-owned files. Only this fixed setup command runs as root.
-   await docker(["exec","--user","0:0",id,"chown","-R","10001:10001","/workspace"]);
+   // Transfer as the unprivileged workspace owner; no CAP_CHOWN required.
+   await new Promise<void>((resolve,reject)=>{
+    const source=spawn("/usr/bin/tar",["-C",staged.root,"-cf","-","."],{env,stdio:["ignore","pipe","ignore"]});
+    const sink=spawn("/usr/bin/docker",["exec","-i","--user","10001:10001",id!,"tar","--no-same-owner","-xf","-","-C","/workspace"],{env,stdio:["pipe","ignore","ignore"]});
+    let remaining=2,done=false;
+    const finish=(error?:Error)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",cancel);if(error){source.kill("SIGKILL");sink.kill("SIGKILL");reject(error);}else resolve();};
+    const cancel=()=>finish(Error("TRANSFER_CANCELLED"));
+    const timer=setTimeout(()=>finish(Error("TRANSFER_TIMEOUT")),60000);
+    source.on("error",finish);sink.on("error",finish);sink.stdin.on("error",finish);
+    for(const child of [source,sink])child.on("close",code=>{if(code!==0)finish(Error("TRANSFER_FAILED"));else if(--remaining===0)finish();});
+    signal?.addEventListener("abort",cancel,{once:true});
+    source.stdout.pipe(sink.stdin);
+    if(signal?.aborted)cancel();
+   });
    const manifestScript="const fs=require('node:fs'),p=require('node:path'),c=require('node:crypto');const out=[];function walk(d,r){for(const n of fs.readdirSync(d)){const a=p.join(d,n),b=r?r+'/'+n:n,s=fs.lstatSync(a);if(s.isDirectory())walk(a,b);else{if(!s.isFile()||s.nlink!==1)throw Error('invalid');out.push({path:b,sha256:c.createHash('sha256').update(fs.readFileSync(a)).digest('hex'),executable:!!(s.mode&73)});}}}walk('/workspace','');out.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);process.stdout.write(JSON.stringify(out));";
    const manifest=JSON.parse(await docker(["exec","--user","10001:10001",id,"node","-e",manifestScript]));
    const digest=createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
