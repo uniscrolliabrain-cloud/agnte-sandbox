@@ -15,3 +15,19 @@ P1 freeze lockfile y validar pack; P2 worker aislado sin Docker socket host; P3 
 
 ## Prompt Codex
 En agnte-sandbox, primero contrasta README con código, ejecuta auditoría de ramas y propone patchsets/hunks sin duplicar funcionalidades. Implementa solo cambios seguros en este repositorio. agente se consulta en modo lectura y nunca se cambia. Si una interfaz del host falta, documenta el bloqueo. No despliegues ni habilites efectos externos. Entrega comandos, evidencias y plan de reversión.
+
+## Macroturno de código · 2026-12-03
+
+- Base inspeccionada: `51ca035f585324de254614f140807cc168ab574e`.
+- Paquete declarativo: `@agntia-install/agnte-sandbox`, en `integration/agente-module`. Expone el manifiesto y calcula huellas de artefactos previamente construidos. El host conserva registro, identidad, permisos, auditoría y ejecución.
+- Fuentes reutilizadas: `src/index.ts`, `docs/architecture.md`.
+- Estado: DECLARED. Pendientes las pruebas en consumidor aislado, la certificación y la decisión GO/NO_GO.
+- Pendiente de integración: El host debe aportar autorización y el backend de aislamiento. La publicación del descriptor no registra proveedores de ejecución.
+
+### Conectores y acciones manuales
+
+- Esta entrega no configura cuentas ni conectores.
+
+### Empaquetado y rollback
+
+Construir el paquete declarativo con `npm pack ./integration/agente-module --ignore-scripts`. En el macroturno de verificación, instalar el tarball en un consumidor temporal e importar `@agntia-install/agnte-sandbox`. Para revertir el ensayo, quitar la dependencia y restaurar el lockfile desde el punto de partida del consumidor. Los artefactos de servicio usan sus mecanismos nativos. La huella SHA-256 identifica bytes y requiere cotejo con procedencia fiable antes de instalar.

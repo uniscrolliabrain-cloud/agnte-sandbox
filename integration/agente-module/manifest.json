@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "agnte-sandbox",
+  "domain": "sandbox",
+  "version": "0.1.0",
+  "kind": "service",
+  "state": "DECLARED",
+  "enabled": false,
+  "artifacts": [
+    {
+      "ecosystem": "npm",
+      "package": "@agntia/sandbox",
+      "sourceDirectory": "."
+    }
+  ],
+  "sopReferences": [
+    "docs/architecture.md"
+  ],
+  "capabilitySources": [
+    "src/index.ts",
+    "docs/architecture.md"
+  ],
+  "capabilities": [],
+  "connectors": []
+}

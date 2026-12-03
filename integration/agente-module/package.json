@@ -1,0 +1,21 @@
+{
+  "name": "@agntia-install/agnte-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "manifest.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    },
+    "./manifest.json": "./manifest.json"
+  }
+}
